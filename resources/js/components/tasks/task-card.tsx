@@ -1,6 +1,6 @@
 import { Link, router, usePage } from '@inertiajs/react';
 import { Check, ChevronDown, Lock, Repeat, SkipForward, Trash2 } from 'lucide-react';
-import { useRef, useState, type ReactNode } from 'react';
+import { useState, type ReactNode } from 'react';
 
 import {
     DropdownMenu,
@@ -166,15 +166,14 @@ export function RingCheck({ onColour = false }: { onColour?: boolean }) {
  */
 function AssigneeMenu({ occurrence, members, dots }: { occurrence: Occurrence; members: Member[]; dots: boolean }) {
     const current = occurrence.assignees.map((a) => a.id);
-    // Ticks show at once and build on each other; when the latest save finishes (or fails), the server's list shows again.
+    // A tick shows at once; when its save finishes (or fails), the server's list shows again. One save at a time,
+    // so two quick ticks can't reach the server out of order and leave the older list behind.
     const [pending, setPending] = useState<number[] | null>(null);
-    const latest = useRef(0);
     const picked = pending ?? current;
     const label = occurrence.assignees.length ? occurrence.assignees.map((a) => a.name).join(', ') : t('task.unassigned');
 
     const assign = (ids: number[]) => {
         setPending(ids);
-        const request = ++latest.current;
         const names = members.filter((m) => ids.includes(m.id)).map((m) => m.name);
         router.patch(
             route('tasks.assign', occurrence.task_id),
@@ -187,8 +186,7 @@ function AssigneeMenu({ occurrence, members, dots }: { occurrence: Occurrence; m
                         note: ids.length === 0 ? 'Jetzt für alle' : `Jetzt bei ${names.join(', ')}`,
                         undo: () => router.patch(route('tasks.assign', occurrence.task_id), { assignee_ids: current }, { preserveScroll: true }),
                     }),
-                // A quick next tick cancels this request; only the newest one may hand back to the server's list.
-                onFinish: () => request === latest.current && setPending(null),
+                onFinish: () => setPending(null),
             },
         );
     };
@@ -208,6 +206,7 @@ function AssigneeMenu({ occurrence, members, dots }: { occurrence: Occurrence; m
                 <DropdownMenuSeparator />
                 <DropdownMenuCheckboxItem
                     className="gap-2"
+                    disabled={pending !== null}
                     checked={picked.length === 0}
                     onSelect={(e) => e.preventDefault()}
                     onCheckedChange={() => picked.length && assign([])}
@@ -221,6 +220,7 @@ function AssigneeMenu({ occurrence, members, dots }: { occurrence: Occurrence; m
                         <DropdownMenuCheckboxItem
                             key={m.id}
                             className="gap-2"
+                            disabled={pending !== null}
                             checked={on}
                             // Keep the menu open so several people can be ticked in a row.
                             onSelect={(e) => e.preventDefault()}

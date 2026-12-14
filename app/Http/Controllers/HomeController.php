@@ -52,7 +52,7 @@ class HomeController extends Controller
             'occurrences' => $occurrences,
             'progress' => $progress,
             'filters' => ['scope' => $scope],
-            'members' => $this->members(),
+            'members' => User::forPicker(),
             'templates' => TaskTemplatePresenter::forPicker(),
             'can' => [
                 'completeOnBehalf' => $request->user()->can('completeOnBehalf', Task::class),
@@ -60,15 +60,5 @@ class HomeController extends Controller
                 'manageUsers' => $request->user()->isAdmin(),
             ],
         ]);
-    }
-
-    /**
-     * @return array<int, array<string, mixed>>
-     */
-    private function members(): array
-    {
-        return User::orderBy('name')->get()
-            ->map(fn (User $u) => ['id' => $u->id, 'name' => $u->name, 'role' => $u->role->value, 'color' => $u->color])
-            ->all();
     }
 }

@@ -6,6 +6,7 @@ use App\Enums\Role;
 use Database\Factories\UserFactory;
 use Filament\Models\Contracts\FilamentUser;
 use Filament\Panel;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Foundation\Auth\User as Authenticatable;
@@ -70,6 +71,25 @@ class User extends Authenticatable implements FilamentUser
     public function isGuest(): bool
     {
         return $this->role === Role::Guest;
+    }
+
+    /** How the family is listed everywhere: parents first, then kids, then guests; by name within each. */
+    public function scopeFamilyOrder(Builder $query): void
+    {
+        $query->orderByRaw('CASE role WHEN ? THEN 0 WHEN ? THEN 1 ELSE 2 END', [Role::Admin->value, Role::Member->value])
+            ->orderBy('name');
+    }
+
+    /**
+     * The family as the task pickers and menus need it.
+     *
+     * @return array<int, array{id: int, name: string, role: string, color: ?string}>
+     */
+    public static function forPicker(): array
+    {
+        return self::familyOrder()->get()
+            ->map(fn (User $u) => ['id' => $u->id, 'name' => $u->name, 'role' => $u->role->value, 'color' => $u->color])
+            ->all();
     }
 
     /** Occurrences attributed as completed by this user. */

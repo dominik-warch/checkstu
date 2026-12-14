@@ -17,7 +17,7 @@ class FamilyController extends Controller
 
         // No per-member counts here: side by side they'd compare siblings, and they'd reveal private tasks.
         $members = User::query()
-            ->orderBy('name')
+            ->familyOrder()
             ->get()
             ->map(fn (User $u) => [
                 'id' => $u->id,

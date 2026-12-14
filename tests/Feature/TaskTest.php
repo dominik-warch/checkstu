@@ -391,6 +391,25 @@ class TaskTest extends TestCase
             ->assertInertia(fn (Assert $page) => $page->component('tasks/index')->has('occurrences', 2));
     }
 
+    public function test_parents_come_first_in_member_lists_and_on_cards(): void
+    {
+        $kid = User::factory()->create(['name' => 'Anna']);
+        $guest = User::factory()->guest()->create(['name' => 'Aaron']);
+        $parent = User::factory()->admin()->create(['name' => 'Zoe']);
+        TaskOccurrence::factory()
+            ->for(Task::factory()->assignedTo($guest, $kid, $parent)->state(['created_by' => $parent->id]))
+            ->create(['due_date' => now()->toDateString()]);
+
+        $this->actingAs($parent)->get(route('tasks.index', ['scope' => 'all']))
+            ->assertInertia(fn (Assert $page) => $page
+                ->where('members.0.name', 'Zoe')
+                ->where('members.1.name', 'Anna')
+                ->where('members.2.name', 'Aaron')
+                ->where('occurrences.0.assignees.0.name', 'Zoe')
+                ->where('occurrences.0.assignees.2.name', 'Aaron')
+            );
+    }
+
     public function test_assignee_color_is_exposed_on_occurrences(): void
     {
         $user = User::factory()->create();

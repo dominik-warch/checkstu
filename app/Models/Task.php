@@ -84,7 +84,7 @@ class Task extends Model
     /** Who the task is for; none = "Für alle". One shared todo: whoever ticks it off, it's done. */
     public function assignees(): BelongsToMany
     {
-        return $this->belongsToMany(User::class, 'task_assignees');
+        return $this->belongsToMany(User::class, 'task_assignees')->familyOrder();
     }
 
     public function isAssignedTo(User $user): bool

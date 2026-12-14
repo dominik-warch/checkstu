@@ -44,7 +44,7 @@ class TaskController extends Controller
         return Inertia::render('tasks/index', [
             'occurrences' => $occurrences,
             'filters' => ['scope' => $scope],
-            'members' => $this->members(),
+            'members' => User::forPicker(),
             'categories' => Category::orderBy('name')->get(['id', 'name', 'color']),
             'templates' => TaskTemplatePresenter::forPicker(),
             'can' => [
@@ -91,7 +91,7 @@ class TaskController extends Controller
                 ])->values(),
                 'blocks' => $task->dependents->map(fn (Task $d) => ['id' => $d->id, 'title' => $d->title])->values(),
             ],
-            'members' => $this->members(),
+            'members' => User::forPicker(),
             'categories' => Category::orderBy('name')->get(['id', 'name', 'color']),
             'can' => [
                 'update' => $request->user()->can('update', $task),
@@ -149,15 +149,5 @@ class TaskController extends Controller
         $task->restore();
 
         return back();
-    }
-
-    /**
-     * @return array<int, array<string, mixed>>
-     */
-    private function members(): array
-    {
-        return User::orderBy('name')->get()
-            ->map(fn (User $u) => ['id' => $u->id, 'name' => $u->name, 'role' => $u->role->value, 'color' => $u->color])
-            ->all();
     }
 }
