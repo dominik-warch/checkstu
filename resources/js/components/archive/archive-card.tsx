@@ -2,7 +2,7 @@ import { router, usePage } from '@inertiajs/react';
 import { Lock, Repeat, RotateCcw } from 'lucide-react';
 import { useState } from 'react';
 
-import { priorityClass, priorityLabel } from '@/components/tasks/task-card';
+import { cardColor, priorityClass, priorityLabel } from '@/components/tasks/task-card';
 import { showUndo } from '@/components/undo-toast';
 import { useSwipeToComplete } from '@/hooks/use-swipe-to-complete';
 import { contrastTextColor, memberFill } from '@/lib/color-contrast';
@@ -64,7 +64,7 @@ export default function ArchiveCard({ occurrence }: ArchiveCardProps) {
     const swipe = useSwipeToComplete(restore, !processing);
     const reached = swipe.dx >= 96;
 
-    const color = occurrence.completed_by ? (occurrence.assignee?.color ?? null) : null;
+    const color = occurrence.completed_by ? cardColor(occurrence) : null;
     const ink = color ? contrastTextColor(color) : null;
     const priority = priorityClass[occurrence.priority];
 

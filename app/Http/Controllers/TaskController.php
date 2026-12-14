@@ -35,7 +35,7 @@ class TaskController extends Controller
             ->visibleTo($request->user())
             ->current()
             ->when($scope === 'mine', fn ($q) => $q->mine($request->user()))
-            ->with(['task.categories', 'task.dependencies', 'assignee'])
+            ->with(['task.categories', 'task.dependencies', 'task.assignees'])
             ->orderByRaw('due_date IS NULL, due_date asc')
             ->get()
             ->map(fn (TaskOccurrence $o) => OccurrencePresenter::toArray($o, $request->user(), $blocked))
@@ -65,7 +65,7 @@ class TaskController extends Controller
     {
         Gate::authorize('view', $task);
 
-        $task->load(['categories', 'openOccurrence.assignee', 'openOccurrence.task.categories', 'dependencies.openOccurrence', 'dependents']);
+        $task->load(['categories', 'assignees', 'openOccurrence.task.assignees', 'openOccurrence.task.categories', 'dependencies.openOccurrence', 'dependents']);
 
         return Inertia::render('tasks/show', [
             'occurrence' => $task->openOccurrence
@@ -79,10 +79,8 @@ class TaskController extends Controller
                 'is_private' => $task->is_private,
                 'is_recurring' => $task->recurrence_type !== RecurrenceType::OneOff,
                 'due_date' => $task->openOccurrence?->due_date?->toDateString(),
-                'assignee_id' => $task->default_assignee_id,
-                'assignee' => $task->openOccurrence?->assignee
-                    ? ['id' => $task->openOccurrence->assignee->id, 'name' => $task->openOccurrence->assignee->name]
-                    : null,
+                'assignee_ids' => $task->assignees->pluck('id'),
+                'assignees' => $task->assignees->map(fn (User $u) => ['id' => $u->id, 'name' => $u->name]),
                 'category_ids' => $task->categories->pluck('id'),
                 'categories' => $task->categories->map(fn ($c) => ['id' => $c->id, 'name' => $c->name, 'color' => $c->color]),
                 // A blocker is satisfied once it has no open occurrence.
@@ -121,7 +119,7 @@ class TaskController extends Controller
     }
 
     /**
-     * Hand a task to someone (or to "Für alle") straight from the list. Parents only, like deleting;
+     * Hand a task to some people (or to "Für alle") straight from the list. Parents only, like deleting;
      * never for a private task, which would reveal it to whoever it was handed to.
      */
     public function assign(Request $request, Task $task, NotifyTaskAssignmentAction $notify): RedirectResponse
@@ -129,16 +127,15 @@ class TaskController extends Controller
         Gate::authorize('delete', $task);
         abort_if($task->is_private, 403);
 
-        $assigneeId = $request->validate([
-            'default_assignee_id' => ['nullable', 'integer', 'exists:users,id'],
-        ])['default_assignee_id'] ?? null;
+        $ids = $request->validate([
+            'assignee_ids' => ['nullable', 'array'],
+            'assignee_ids.*' => ['integer', 'distinct', 'exists:users,id'],
+        ])['assignee_ids'] ?? [];
 
-        $previous = $task->default_assignee_id;
-        $task->update(['default_assignee_id' => $assigneeId]);
-        $task->openOccurrence?->update(['assignee_id' => $assigneeId]);
+        $attached = $task->assignees()->sync($ids)['attached'];
 
-        if ($assigneeId !== null && $assigneeId !== $previous) {
-            $notify->handle($task, $assigneeId);
+        if ($attached !== []) {
+            $notify->handle($task, $attached);
         }
 
         return back();

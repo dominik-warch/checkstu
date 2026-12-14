@@ -44,7 +44,7 @@ class SkipOccurrenceTest extends TestCase
     public function test_a_child_cannot_skip_a_shared_task(): void
     {
         $member = User::factory()->create();
-        $occurrence = TaskOccurrence::factory()->for(Task::factory())->create(['assignee_id' => $member->id]);
+        $occurrence = TaskOccurrence::factory()->for(Task::factory()->assignedTo($member))->create();
 
         $this->actingAs($member)->post(route('occurrences.skip', $occurrence))->assertForbidden();
 

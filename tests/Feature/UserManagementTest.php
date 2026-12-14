@@ -153,9 +153,8 @@ class UserManagementTest extends TestCase
         $admin = User::factory()->admin()->create();
         $active = User::factory()->create();
 
-        $task = Task::factory()->create(['created_by' => $active->id, 'default_assignee_id' => $active->id]);
+        $task = Task::factory()->assignedTo($active)->create(['created_by' => $active->id]);
         $occurrence = TaskOccurrence::factory()->for($task)->create([
-            'assignee_id' => $active->id,
             'completed_by' => $active->id,
             'completed_at' => now(),
         ]);
@@ -174,7 +173,7 @@ class UserManagementTest extends TestCase
         $this->assertDatabaseMissing('users', ['id' => $active->id]);
         // The task and its history survive, just with the attribution nulled out.
         $this->assertDatabaseHas('tasks', ['id' => $task->id, 'created_by' => null]);
-        $this->assertDatabaseHas('task_occurrences', ['id' => $occurrence->id, 'assignee_id' => null, 'completed_by' => null]);
+        $this->assertDatabaseHas('task_occurrences', ['id' => $occurrence->id, 'completed_by' => null]);
         $this->assertDatabaseHas('task_completion_logs', ['task_id' => $task->id, 'user_id' => null]);
     }
 

@@ -1,9 +1,10 @@
 import { Link, router, usePage } from '@inertiajs/react';
 import { Check, ChevronDown, Lock, Repeat, SkipForward, Trash2 } from 'lucide-react';
-import { useState, type ReactNode } from 'react';
+import { useRef, useState, type ReactNode } from 'react';
 
 import {
     DropdownMenu,
+    DropdownMenuCheckboxItem,
     DropdownMenuContent,
     DropdownMenuItem,
     DropdownMenuLabel,
@@ -52,16 +53,37 @@ export function deleteTask(taskId: number, title: string, onFailed?: () => void,
     });
 }
 
-/** Only a parent finishing someone else's task is asked who did it; your own and "Für alle" tasks complete in one tap. */
-export function asksWhoDidIt(canCompleteOnBehalf: boolean, occurrence: Occurrence, meId: number): boolean {
-    return canCompleteOnBehalf && occurrence.assignee !== null && occurrence.assignee.id !== meId;
+/** A card takes its member's colour only when it belongs to exactly one person; shared and "Für alle" cards stay neutral. */
+export function cardColor(occurrence: Pick<Occurrence, 'assignees'>): string | null {
+    return occurrence.assignees.length === 1 ? occurrence.assignees[0].color : null;
 }
 
-/** "Wer hat es erledigt?" with the assignee first and marked, so the likely answer is the first tap. */
+/** "Leo, Leni" or "Für alle"; with `dots`, each name gets its colour dot (for neutral cards that share a task). */
+export function AssigneeNames({ assignees, dots = false }: { assignees: Occurrence['assignees']; dots?: boolean }) {
+    if (assignees.length === 0) return <>{t('task.unassigned')}</>;
+    return (
+        <span className="inline-flex flex-wrap items-center gap-x-1.5">
+            {assignees.map((a, i) => (
+                <span key={a.id} className="inline-flex items-center gap-1">
+                    {dots && <span className="size-2 rounded-full" style={{ background: a.color ?? 'var(--muted-foreground)' }} aria-hidden />}
+                    {a.name}
+                    {i < assignees.length - 1 && !dots && ','}
+                </span>
+            ))}
+        </span>
+    );
+}
+
+/** Only a parent finishing someone else's task is asked who did it; your own and "Für alle" tasks complete in one tap. */
+export function asksWhoDidIt(canCompleteOnBehalf: boolean, occurrence: Occurrence, meId: number): boolean {
+    return canCompleteOnBehalf && occurrence.assignees.length > 0 && !occurrence.assignees.some((a) => a.id === meId);
+}
+
+/** "Wer hat es erledigt?" with the assignees first and marked, so the likely answer is the first tap. */
 export function WhoDidItMenu({
     trigger,
     members,
-    assigneeId,
+    assigneeIds,
     onPick,
     align = 'end',
     className,
@@ -70,7 +92,7 @@ export function WhoDidItMenu({
 }: {
     trigger: ReactNode;
     members: Member[];
-    assigneeId: number | null;
+    assigneeIds: number[];
     onPick: (member: Member) => void;
     align?: 'start' | 'end';
     className?: string;
@@ -78,7 +100,7 @@ export function WhoDidItMenu({
     open?: boolean;
     onOpenChange?: (open: boolean) => void;
 }) {
-    const sorted = [...members].sort((a, b) => Number(b.id === assigneeId) - Number(a.id === assigneeId));
+    const sorted = [...members].sort((a, b) => Number(assigneeIds.includes(b.id)) - Number(assigneeIds.includes(a.id)));
     return (
         <DropdownMenu open={open} onOpenChange={onOpenChange}>
             <DropdownMenuTrigger asChild>{trigger}</DropdownMenuTrigger>
@@ -89,7 +111,7 @@ export function WhoDidItMenu({
                     <DropdownMenuItem key={m.id} onClick={() => onPick(m)}>
                         <span className="size-3 rounded-full" style={{ background: m.color ?? 'var(--muted-foreground)' }} />
                         {m.name}
-                        {m.id === assigneeId && <span className="text-muted-foreground ml-auto pl-3 text-sm">zuständig</span>}
+                        {assigneeIds.includes(m.id) && <span className="text-muted-foreground ml-auto pl-3 text-sm">zuständig</span>}
                     </DropdownMenuItem>
                 ))}
             </DropdownMenuContent>
@@ -139,27 +161,34 @@ export function RingCheck({ onColour = false }: { onColour?: boolean }) {
 }
 
 /**
- * Parents hand a task out right from the card: the name in the meta line opens "Wer ist dran?"
- * ("Für alle" or a member, the current one ticked), with the undo toast. Not for private tasks.
+ * Parents hand a task out right from the card: the names in the meta line open "Wer ist dran?"
+ * ("Für alle", or tick any number of members; the menu stays open), with the undo toast. Not for private tasks.
  */
-function AssigneeMenu({ occurrence, members }: { occurrence: Occurrence; members: Member[] }) {
-    const current = occurrence.assignee?.id ?? null;
-    const label = occurrence.assignee ? occurrence.assignee.name : t('task.unassigned');
+function AssigneeMenu({ occurrence, members, dots }: { occurrence: Occurrence; members: Member[]; dots: boolean }) {
+    const current = occurrence.assignees.map((a) => a.id);
+    // Ticks show at once and build on each other; when the latest save finishes (or fails), the server's list shows again.
+    const [pending, setPending] = useState<number[] | null>(null);
+    const latest = useRef(0);
+    const picked = pending ?? current;
+    const label = occurrence.assignees.length ? occurrence.assignees.map((a) => a.name).join(', ') : t('task.unassigned');
 
-    const assign = (id: number | null, name: string) => {
-        if (id === current) return;
+    const assign = (ids: number[]) => {
+        setPending(ids);
+        const request = ++latest.current;
+        const names = members.filter((m) => ids.includes(m.id)).map((m) => m.name);
         router.patch(
             route('tasks.assign', occurrence.task_id),
-            { default_assignee_id: id },
+            { assignee_ids: ids },
             {
                 preserveScroll: true,
                 onSuccess: () =>
                     showUndo({
                         title: occurrence.title,
-                        note: id === null ? 'Jetzt für alle' : `Jetzt bei ${name}`,
-                        undo: () =>
-                            router.patch(route('tasks.assign', occurrence.task_id), { default_assignee_id: current }, { preserveScroll: true }),
+                        note: ids.length === 0 ? 'Jetzt für alle' : `Jetzt bei ${names.join(', ')}`,
+                        undo: () => router.patch(route('tasks.assign', occurrence.task_id), { assignee_ids: current }, { preserveScroll: true }),
                     }),
+                // A quick next tick cancels this request; only the newest one may hand back to the server's list.
+                onFinish: () => request === latest.current && setPending(null),
             },
         );
     };
@@ -171,24 +200,37 @@ function AssigneeMenu({ occurrence, members }: { occurrence: Occurrence; members
                 aria-label={`${t('task.assignee')}: ${label}, ändern`}
                 className="relative inline-flex items-center gap-0.5 rounded-sm font-medium underline-offset-4 after:absolute after:-inset-x-2 after:-inset-y-3 hover:underline"
             >
-                {label}
+                <AssigneeNames assignees={occurrence.assignees} dots={dots} />
                 <ChevronDown className="size-3.5" aria-hidden />
             </DropdownMenuTrigger>
             <DropdownMenuContent align="start">
                 <DropdownMenuLabel>Wer ist dran?</DropdownMenuLabel>
                 <DropdownMenuSeparator />
-                <DropdownMenuItem onClick={() => assign(null, '')}>
+                <DropdownMenuCheckboxItem
+                    className="gap-2"
+                    checked={picked.length === 0}
+                    onSelect={(e) => e.preventDefault()}
+                    onCheckedChange={() => picked.length && assign([])}
+                >
                     <span className="border-muted-foreground size-3 rounded-full border border-dashed" />
                     {t('task.unassigned')}
-                    {current === null && <Check className="ml-auto size-4" />}
-                </DropdownMenuItem>
-                {members.map((m) => (
-                    <DropdownMenuItem key={m.id} onClick={() => assign(m.id, m.name)}>
-                        <span className="size-3 rounded-full" style={{ background: m.color ?? 'var(--muted-foreground)' }} />
-                        {m.name}
-                        {current === m.id && <Check className="ml-auto size-4" />}
-                    </DropdownMenuItem>
-                ))}
+                </DropdownMenuCheckboxItem>
+                {members.map((m) => {
+                    const on = picked.includes(m.id);
+                    return (
+                        <DropdownMenuCheckboxItem
+                            key={m.id}
+                            className="gap-2"
+                            checked={on}
+                            // Keep the menu open so several people can be ticked in a row.
+                            onSelect={(e) => e.preventDefault()}
+                            onCheckedChange={() => assign(on ? picked.filter((id) => id !== m.id) : [...picked, m.id])}
+                        >
+                            <span className="size-3 rounded-full" style={{ background: m.color ?? 'var(--muted-foreground)' }} />
+                            {m.name}
+                        </DropdownMenuCheckboxItem>
+                    );
+                })}
             </DropdownMenuContent>
         </DropdownMenu>
     );
@@ -202,7 +244,8 @@ interface TaskCardProps {
 }
 
 export default function TaskCard({ occurrence, members, canCompleteOnBehalf, showDue = true }: TaskCardProps) {
-    const { processing, complete } = useCompleteOccurrence(occurrence, occurrence.assignee?.color);
+    const assigneeColor = cardColor(occurrence);
+    const { processing, complete } = useCompleteOccurrence(occurrence, assigneeColor);
     const asksWho = asksWhoDidIt(canCompleteOnBehalf, occurrence, usePage<SharedData>().props.auth.user.id);
 
     const [whoOpen, setWhoOpen] = useState(false);
@@ -232,7 +275,6 @@ export default function TaskCard({ occurrence, members, canCompleteOnBehalf, sho
     const overdue = occurrence.status === 'overdue';
     const priority = priorityClass[occurrence.priority];
 
-    const assigneeColor = occurrence.assignee?.color ?? null;
     const ink = assigneeColor ? contrastTextColor(assigneeColor) : null;
 
     const completeButton = (
@@ -309,9 +351,9 @@ export default function TaskCard({ occurrence, members, canCompleteOnBehalf, sho
                             </span>
                         )}
                         {occurrence.can_delete && !occurrence.is_private ? (
-                            <AssigneeMenu occurrence={occurrence} members={members} />
+                            <AssigneeMenu occurrence={occurrence} members={members} dots={!assigneeColor} />
                         ) : (
-                            <span>{occurrence.assignee ? occurrence.assignee.name : t('task.unassigned')}</span>
+                            <AssigneeNames assignees={occurrence.assignees} dots={!assigneeColor} />
                         )}
                         {occurrence.categories.map((c) => (
                             <span key={c.id} className="inline-flex items-center gap-1">
@@ -350,7 +392,7 @@ export default function TaskCard({ occurrence, members, canCompleteOnBehalf, sho
                         <WhoDidItMenu
                             trigger={completeButton}
                             members={members}
-                            assigneeId={occurrence.assignee?.id ?? null}
+                            assigneeIds={occurrence.assignees.map((a) => a.id)}
                             onPick={(m) => complete(m)}
                             open={whoOpen}
                             onOpenChange={setWhoOpen}

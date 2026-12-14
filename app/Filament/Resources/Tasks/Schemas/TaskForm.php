@@ -27,9 +27,11 @@ class TaskForm
                     ->required(),
                 Toggle::make('is_private')
                     ->required(),
-                Select::make('default_assignee_id')
-                    ->relationship('defaultAssignee', 'name')
-                    ->searchable(),
+                Select::make('assignees')
+                    ->relationship('assignees', 'name')
+                    ->searchable()
+                    ->multiple()
+                    ->preload(),
                 Select::make('categories')
                     ->relationship('categories', 'name')
                     ->searchable()

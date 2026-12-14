@@ -63,9 +63,8 @@ class ArchiveTest extends TestCase
     {
         $member = User::factory()->create();
         $occurrence = TaskOccurrence::factory()
-            ->for(Task::factory())
+            ->for(Task::factory()->assignedTo($member))
             ->create([
-                'assignee_id' => $member->id,
                 'completed_at' => now(),
                 'completed_by' => $member->id,
             ]);
@@ -90,7 +89,6 @@ class ArchiveTest extends TestCase
         $task = Task::factory()->relative(3)->create();
         $occurrence = TaskOccurrence::factory()->for($task)->create([
             'due_date' => now()->toDateString(),
-            'assignee_id' => $user->id,
         ]);
 
         $this->actingAs($user)->post(route('occurrences.complete', $occurrence))->assertRedirect();
@@ -110,7 +108,6 @@ class ArchiveTest extends TestCase
         $task = Task::factory()->relative(3)->create();
         $occurrence = TaskOccurrence::factory()->for($task)->create([
             'due_date' => now()->toDateString(),
-            'assignee_id' => $user->id,
         ]);
 
         $this->actingAs($user)->post(route('occurrences.complete', $occurrence))->assertRedirect();

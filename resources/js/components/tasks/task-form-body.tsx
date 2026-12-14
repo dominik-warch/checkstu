@@ -29,7 +29,7 @@ export interface EditableTask {
     priority: number;
     is_private: boolean;
     due_date: string | null;
-    assignee_id: number | null;
+    assignee_ids: number[];
 }
 
 interface TaskFormBodyProps {
@@ -68,7 +68,7 @@ export default function TaskFormBody({ members, task, templates = [], defaultDue
         description: task?.description ?? '',
         priority: task?.priority ?? 1,
         is_private: task?.is_private ?? false,
-        default_assignee_id: task?.assignee_id ?? (null as number | null),
+        assignee_ids: task?.assignee_ids ?? ([] as number[]),
         due_date: task?.due_date?.slice(0, 10) ?? defaultDue,
 
         recurrence_type: 'one_off' as RecurrenceMode,
@@ -95,7 +95,7 @@ export default function TaskFormBody({ members, task, templates = [], defaultDue
             description: current.description,
             priority: current.priority,
             is_private: current.is_private,
-            default_assignee_id: current.default_assignee_id,
+            assignee_ids: current.assignee_ids,
             due_date: current.due_date,
             ...(isEdit
                 ? {}
@@ -147,21 +147,23 @@ export default function TaskFormBody({ members, task, templates = [], defaultDue
                     {!data.is_private && (
                         <button
                             type="button"
-                            aria-pressed={data.default_assignee_id === null}
-                            onClick={() => setData('default_assignee_id', null)}
-                            className={chipClass(data.default_assignee_id === null)}
+                            aria-pressed={data.assignee_ids.length === 0}
+                            onClick={() => setData('assignee_ids', [])}
+                            className={chipClass(data.assignee_ids.length === 0)}
                         >
                             {t('task.unassigned')}
                         </button>
                     )}
                     {members.map((m) => {
-                        const selected = data.default_assignee_id === m.id;
+                        const selected = data.assignee_ids.includes(m.id);
                         return (
                             <button
                                 key={m.id}
                                 type="button"
                                 aria-pressed={selected}
-                                onClick={() => setData('default_assignee_id', m.id)}
+                                onClick={() =>
+                                    setData('assignee_ids', selected ? data.assignee_ids.filter((id) => id !== m.id) : [...data.assignee_ids, m.id])
+                                }
                                 className={cn(chipClass(selected), 'gap-1.5', selected && m.color && 'border-transparent')}
                                 style={selected && m.color ? memberFill(m.color) : undefined}
                             >
@@ -177,7 +179,7 @@ export default function TaskFormBody({ members, task, templates = [], defaultDue
                         );
                     })}
                 </div>
-                <InputError message={errors.default_assignee_id} />
+                <InputError message={errors.assignee_ids} />
             </div>
 
             {data.recurrence_type === 'rrule' && (
@@ -404,7 +406,7 @@ export default function TaskFormBody({ members, task, templates = [], defaultDue
                                     is_private: next,
                                     // Ensure an assignee is set the moment privacy is turned on; leave it
                                     // untouched otherwise (turning privacy back off shouldn't unassign it).
-                                    default_assignee_id: next && !data.default_assignee_id ? auth.user.id : data.default_assignee_id,
+                                    assignee_ids: next && data.assignee_ids.length === 0 ? [auth.user.id] : data.assignee_ids,
                                 });
                             }}
                         />

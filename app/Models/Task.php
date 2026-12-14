@@ -6,6 +6,7 @@ namespace App\Models;
 
 use App\Enums\Priority;
 use App\Enums\RecurrenceType;
+use Database\Factories\TaskFactory;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -16,7 +17,7 @@ use Illuminate\Database\Eloquent\SoftDeletes;
 
 class Task extends Model
 {
-    /** @use HasFactory<\Database\Factories\TaskFactory> */
+    /** @use HasFactory<TaskFactory> */
     use HasFactory, SoftDeletes;
 
     protected $fillable = [
@@ -24,7 +25,6 @@ class Task extends Model
         'description',
         'priority',
         'is_private',
-        'default_assignee_id',
         'recurrence_type',
         'rrule',
         'anchor_date',
@@ -81,9 +81,16 @@ class Task extends Model
         return $this->belongsToMany(Category::class);
     }
 
-    public function defaultAssignee(): BelongsTo
+    /** Who the task is for; none = "Für alle". One shared todo: whoever ticks it off, it's done. */
+    public function assignees(): BelongsToMany
     {
-        return $this->belongsTo(User::class, 'default_assignee_id');
+        return $this->belongsToMany(User::class, 'task_assignees');
+    }
+
+    public function isAssignedTo(User $user): bool
+    {
+        // Uses the eager-loaded list when there is one, so list pages don't query per task.
+        return $this->assignees->contains($user);
     }
 
     public function creator(): BelongsTo

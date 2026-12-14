@@ -24,7 +24,7 @@ class ArchiveController extends Controller
             ->visibleTo($request->user())
             ->whereNotNull('completed_at')
             ->when($scope === 'mine', fn ($q) => $q->mine($request->user()))
-            ->with(['task.categories', 'assignee', 'completedBy'])
+            ->with(['task.categories', 'task.assignees', 'completedBy'])
             ->orderByDesc('completed_at')
             ->limit(self::LIMIT)
             ->get()

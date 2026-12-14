@@ -46,10 +46,10 @@ class DashboardTest extends TestCase
         $user = User::factory()->create();
         $sibling = User::factory()->create();
 
-        TaskOccurrence::factory()->for(Task::factory())->create(['due_date' => now(), 'assignee_id' => $user->id]);
-        TaskOccurrence::factory()->for(Task::factory())->create(['due_date' => now(), 'assignee_id' => $user->id, 'completed_at' => now(), 'completed_by' => $user->id]);
-        TaskOccurrence::factory()->for(Task::factory())->create(['due_date' => now(), 'assignee_id' => $sibling->id]);
-        TaskOccurrence::factory()->for(Task::factory())->create(['due_date' => now(), 'assignee_id' => $sibling->id, 'completed_at' => now(), 'completed_by' => $sibling->id]);
+        TaskOccurrence::factory()->for(Task::factory()->assignedTo($user))->create(['due_date' => now()]);
+        TaskOccurrence::factory()->for(Task::factory()->assignedTo($user))->create(['due_date' => now(), 'completed_at' => now(), 'completed_by' => $user->id]);
+        TaskOccurrence::factory()->for(Task::factory()->assignedTo($sibling))->create(['due_date' => now()]);
+        TaskOccurrence::factory()->for(Task::factory()->assignedTo($sibling))->create(['due_date' => now(), 'completed_at' => now(), 'completed_by' => $sibling->id]);
 
         $this->actingAs($user)->get(route('home'))
             ->assertInertia(fn (Assert $page) => $page

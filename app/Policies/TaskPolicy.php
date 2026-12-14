@@ -9,8 +9,8 @@ use App\Models\User;
 
 /**
  * Admins/members share one pool; guests are limited to tasks assigned to them.
- * A private task always has an assignee (enforced at validation) and is
- * visible/actionable ONLY to that assignee — not even its own creator, and not
+ * A private task always has assignees (enforced at validation) and is
+ * visible/actionable ONLY to them — not even its own creator, and not
  * even an admin. Assigning it to yourself is how you make a plain
  * self-reminder; assigning it to someone else hands it off completely
  * ("give someone a private task, everyone else including you is blind to it").
@@ -30,7 +30,7 @@ class TaskPolicy
         }
 
         if ($user->isGuest()) {
-            return $this->assignedToGuest($user, $task);
+            return $task->isAssignedTo($user);
         }
 
         return true;
@@ -48,7 +48,7 @@ class TaskPolicy
         }
 
         if ($task->is_private) {
-            return $this->ownsPrivateTask($user, $task);
+            return $task->isAssignedTo($user);
         }
 
         return true;
@@ -61,7 +61,7 @@ class TaskPolicy
         }
 
         if ($user->isGuest()) {
-            return $this->assignedToGuest($user, $task);
+            return $task->isAssignedTo($user);
         }
 
         return true;
@@ -76,28 +76,15 @@ class TaskPolicy
     public function delete(User $user, Task $task): bool
     {
         if ($task->is_private) {
-            return $this->ownsPrivateTask($user, $task);
+            return $task->isAssignedTo($user);
         }
 
         return $user->isAdmin();
     }
 
-    /** True when the task is private and the user is not its current owner. */
+    /** True when the task is private and the user is not one of its assignees. */
     private function isOthersPrivate(User $user, Task $task): bool
     {
-        return $task->is_private && ! $this->ownsPrivateTask($user, $task);
-    }
-
-    /** Only a private task's assignee may see/act on it — full stop. */
-    private function ownsPrivateTask(User $user, Task $task): bool
-    {
-        return $task->default_assignee_id === $user->id;
-    }
-
-    /** A guest may touch a task only if it is (or was) assigned to them. */
-    private function assignedToGuest(User $user, Task $task): bool
-    {
-        return $task->default_assignee_id === $user->id
-            || $task->occurrences()->where('assignee_id', $user->id)->exists();
+        return $task->is_private && ! $task->isAssignedTo($user);
     }
 }

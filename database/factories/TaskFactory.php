@@ -11,7 +11,7 @@ use App\Models\User;
 use Illuminate\Database\Eloquent\Factories\Factory;
 
 /**
- * @extends \Illuminate\Database\Eloquent\Factories\Factory<\App\Models\Task>
+ * @extends Factory<Task>
  */
 class TaskFactory extends Factory
 {
@@ -21,11 +21,15 @@ class TaskFactory extends Factory
             'title' => fake()->sentence(3),
             'description' => fake()->boolean(40) ? fake()->sentence() : null,
             'priority' => fake()->randomElement(Priority::cases())->value,
-            'default_assignee_id' => null,
             'recurrence_type' => RecurrenceType::OneOff,
             'is_active' => true,
             'created_by' => User::factory(),
         ];
+    }
+
+    public function assignedTo(User ...$users): static
+    {
+        return $this->afterCreating(fn (Task $task) => $task->assignees()->attach($users));
     }
 
     public function private(): static

@@ -18,12 +18,10 @@ class GuestRoleTest extends TestCase
         $admin = User::factory()->admin()->create();
         $guest = User::factory()->guest()->create();
 
-        TaskOccurrence::factory()->for(Task::factory())->create([
-            'assignee_id' => $guest->id,
+        TaskOccurrence::factory()->for(Task::factory()->assignedTo($guest))->create([
             'due_date' => now()->toDateString(),
         ]);
-        TaskOccurrence::factory()->for(Task::factory())->create([
-            'assignee_id' => $admin->id,
+        TaskOccurrence::factory()->for(Task::factory()->assignedTo($admin))->create([
             'due_date' => now()->toDateString(),
         ]);
 
@@ -36,8 +34,8 @@ class GuestRoleTest extends TestCase
     {
         $admin = User::factory()->admin()->create();
         $guest = User::factory()->guest()->create();
-        $task = Task::factory()->create();
-        TaskOccurrence::factory()->for($task)->create(['assignee_id' => $admin->id]);
+        $task = Task::factory()->assignedTo($admin)->create();
+        TaskOccurrence::factory()->for($task)->create();
 
         $this->actingAs($guest)->get(route('tasks.show', $task))->assertForbidden();
     }
@@ -45,8 +43,8 @@ class GuestRoleTest extends TestCase
     public function test_guest_can_view_and_complete_their_own_task(): void
     {
         $guest = User::factory()->guest()->create();
-        $task = Task::factory()->create();
-        $occurrence = TaskOccurrence::factory()->for($task)->create(['assignee_id' => $guest->id]);
+        $task = Task::factory()->assignedTo($guest)->create();
+        $occurrence = TaskOccurrence::factory()->for($task)->create();
 
         $this->actingAs($guest)->get(route('tasks.show', $task))->assertOk();
 
@@ -61,7 +59,7 @@ class GuestRoleTest extends TestCase
     {
         $admin = User::factory()->admin()->create();
         $guest = User::factory()->guest()->create();
-        $occurrence = TaskOccurrence::factory()->for(Task::factory())->create(['assignee_id' => $admin->id]);
+        $occurrence = TaskOccurrence::factory()->for(Task::factory()->assignedTo($admin))->create();
 
         $this->actingAs($guest)
             ->post(route('occurrences.complete', $occurrence))
@@ -92,8 +90,8 @@ class GuestRoleTest extends TestCase
     {
         $guest = User::factory()->guest()->create();
 
-        TaskOccurrence::factory()->for(Task::factory())->create(['assignee_id' => $guest->id]);
-        TaskOccurrence::factory()->for(Task::factory())->create(['assignee_id' => null]); // up for grabs
+        TaskOccurrence::factory()->for(Task::factory()->assignedTo($guest))->create();
+        TaskOccurrence::factory()->for(Task::factory())->create(); // up for grabs
 
         // A guest only ever sees their own — never the up-for-grabs pool.
         $this->actingAs($guest)

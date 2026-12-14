@@ -26,8 +26,8 @@ class TasksTable
                     ->sortable(),
                 IconColumn::make('is_private')
                     ->boolean(),
-                TextColumn::make('defaultAssignee.name')
-                    ->searchable(),
+                TextColumn::make('assignees.name')
+                    ->badge(),
                 TextColumn::make('recurrence_type')
                     ->badge()
                     ->searchable(),

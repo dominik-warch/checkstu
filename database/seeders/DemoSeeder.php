@@ -74,12 +74,11 @@ class DemoSeeder extends Seeder
             'title' => 'Geschenk für Sara besorgen',
             'priority' => Priority::Normal,
             'is_private' => true,
-            'default_assignee_id' => $dominik->id,
             'created_by' => $dominik->id,
         ]);
+        $secret->assignees()->attach($dominik);
         $secret->occurrences()->create([
             'due_date' => now()->addDays(5)->toDateString(),
-            'assignee_id' => $dominik->id,
         ]);
 
         // --- Demonstrate admin completing a kid's task on their behalf ---
@@ -185,13 +184,12 @@ class DemoSeeder extends Seeder
         $task = Task::create([
             'title' => $title,
             'priority' => $priority,
-            'default_assignee_id' => $assignee?->id,
             'created_by' => $creator->id,
         ]);
+        $task->assignees()->sync($assignee ? [$assignee->id] : []);
 
         $task->occurrences()->create([
             'due_date' => $today === 'today' ? now()->toDateString() : now()->modify($today)->toDateString(),
-            'assignee_id' => $assignee?->id,
         ]);
 
         return $task;

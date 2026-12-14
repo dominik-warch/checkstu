@@ -25,7 +25,7 @@ class TaskPushNotificationTest extends TestCase
 
         $this->actingAs($creator)->post(route('tasks.store'), [
             'title' => 'Müll rausbringen',
-            'default_assignee_id' => $assignee->id,
+            'assignee_ids' => [$assignee->id],
             'due_date' => now()->toDateString(),
         ])->assertRedirect();
 
@@ -61,7 +61,7 @@ class TaskPushNotificationTest extends TestCase
         $this->actingAs($creator)->post(route('tasks.store'), [
             'title' => 'Geheimnis',
             'is_private' => true,
-            'default_assignee_id' => $other->id,
+            'assignee_ids' => [$other->id],
             'due_date' => now()->toDateString(),
         ])->assertRedirect();
 
@@ -79,7 +79,7 @@ class TaskPushNotificationTest extends TestCase
         $this->actingAs($creator)->post(route('tasks.store'), [
             'title' => 'Geburtstagsgeschenk für Mama',
             'is_private' => true,
-            'default_assignee_id' => $other->id,
+            'assignee_ids' => [$other->id],
             'due_date' => now()->toDateString(),
         ])->assertRedirect();
 
@@ -96,14 +96,14 @@ class TaskPushNotificationTest extends TestCase
         $first = User::factory()->create();
         $second = User::factory()->create();
 
-        $task = Task::factory()->create(['created_by' => $creator->id, 'default_assignee_id' => $first->id]);
-        TaskOccurrence::factory()->for($task)->create(['assignee_id' => $first->id, 'due_date' => now()->toDateString()]);
+        $task = Task::factory()->assignedTo($first)->create(['created_by' => $creator->id]);
+        TaskOccurrence::factory()->for($task)->create(['due_date' => now()->toDateString()]);
 
         Notification::fake();
 
         $this->actingAs($creator)->patch(route('tasks.update', $task), [
             'title' => $task->title,
-            'default_assignee_id' => $second->id,
+            'assignee_ids' => [$second->id],
             'due_date' => now()->toDateString(),
         ])->assertRedirect();
 
@@ -116,14 +116,14 @@ class TaskPushNotificationTest extends TestCase
         $creator = User::factory()->admin()->create();
         $assignee = User::factory()->create();
 
-        $task = Task::factory()->create(['created_by' => $creator->id, 'default_assignee_id' => $assignee->id]);
-        TaskOccurrence::factory()->for($task)->create(['assignee_id' => $assignee->id, 'due_date' => now()->toDateString()]);
+        $task = Task::factory()->assignedTo($assignee)->create(['created_by' => $creator->id]);
+        TaskOccurrence::factory()->for($task)->create(['due_date' => now()->toDateString()]);
 
         Notification::fake();
 
         $this->actingAs($creator)->patch(route('tasks.update', $task), [
             'title' => 'Neuer Titel',
-            'default_assignee_id' => $assignee->id,
+            'assignee_ids' => [$assignee->id],
             'due_date' => now()->toDateString(),
         ])->assertRedirect();
 
@@ -135,9 +135,8 @@ class TaskPushNotificationTest extends TestCase
         Notification::fake();
 
         $assignee = User::factory()->create();
-        $task = Task::factory()->create();
+        $task = Task::factory()->assignedTo($assignee)->create();
         TaskOccurrence::factory()->for($task)->create([
-            'assignee_id' => $assignee->id,
             'due_date' => now()->subDays(2)->toDateString(),
         ]);
 
@@ -147,20 +146,39 @@ class TaskPushNotificationTest extends TestCase
         Notification::assertSentToTimes($assignee, TaskOverdueNotification::class, 1);
     }
 
+    public function test_overdue_action_gives_each_assignee_of_a_shared_task_one_push_with_only_their_tasks(): void
+    {
+        Notification::fake();
+
+        $leo = User::factory()->create();
+        $leni = User::factory()->create();
+        $shared = Task::factory()->assignedTo($leo, $leni)->create(['title' => 'Spülmaschine']);
+        $leosOwn = Task::factory()->assignedTo($leo)->create(['title' => 'Zimmer']);
+        foreach ([$shared, $leosOwn] as $task) {
+            TaskOccurrence::factory()->for($task)->create(['due_date' => now()->subDays(2)->toDateString()]);
+        }
+
+        app(NotifyOverdueOccurrencesAction::class)->handle();
+
+        $body = fn (User $user) => fn (TaskOverdueNotification $n) => $n->toWebPush($user, $n)->toArray()['body'];
+        Notification::assertSentToTimes($leo, TaskOverdueNotification::class, 1);
+        Notification::assertSentToTimes($leni, TaskOverdueNotification::class, 1);
+        Notification::assertSentTo($leo, TaskOverdueNotification::class, fn ($n) => str_starts_with($body($leo)($n), '2 Aufgaben'));
+        Notification::assertSentTo($leni, TaskOverdueNotification::class, fn ($n) => $body($leni)($n) === 'Spülmaschine');
+    }
+
     public function test_overdue_action_notifies_a_private_tasks_assignee_without_revealing_its_title(): void
     {
         Notification::fake();
 
         $creator = User::factory()->admin()->create();
         $assignee = User::factory()->create();
-        $task = Task::factory()->create([
+        $task = Task::factory()->assignedTo($assignee)->create([
             'created_by' => $creator->id,
             'is_private' => true,
-            'default_assignee_id' => $assignee->id,
             'title' => 'Geburtstagsgeschenk für Mama',
         ]);
         TaskOccurrence::factory()->for($task)->create([
-            'assignee_id' => $assignee->id,
             'due_date' => now()->subDays(2)->toDateString(),
         ]);
 
@@ -181,9 +199,8 @@ class TaskPushNotificationTest extends TestCase
 
         $creator = User::factory()->admin()->create();
         $member = User::factory()->create();
-        $task = Task::factory()->create(['created_by' => $creator->id, 'is_private' => true, 'default_assignee_id' => null]);
+        $task = Task::factory()->create(['created_by' => $creator->id, 'is_private' => true]);
         TaskOccurrence::factory()->for($task)->create([
-            'assignee_id' => null,
             'due_date' => now()->subDays(2)->toDateString(),
         ]);
 
@@ -197,15 +214,13 @@ class TaskPushNotificationTest extends TestCase
         Notification::fake();
 
         $assignee = User::factory()->create();
-        $task = Task::factory()->create();
+        $task = Task::factory()->assignedTo($assignee)->create();
 
         TaskOccurrence::factory()->for($task)->create([
-            'assignee_id' => $assignee->id,
             'due_date' => now()->subDays(2)->toDateString(),
             'completed_at' => now(),
         ]);
         TaskOccurrence::factory()->for($task)->create([
-            'assignee_id' => $assignee->id,
             'due_date' => now()->addDays(2)->toDateString(),
         ]);
 
@@ -219,10 +234,9 @@ class TaskPushNotificationTest extends TestCase
         Notification::fake();
 
         $assignee = User::factory()->create();
-        foreach ([$assignee->id, null] as $assigneeId) {
-            $task = Task::factory()->create();
+        foreach ([[$assignee], []] as $assignees) {
+            $task = Task::factory()->assignedTo(...$assignees)->create();
             TaskOccurrence::factory()->for($task)->create([
-                'assignee_id' => $assigneeId,
                 'due_date' => now()->subDays(2)->toDateString(),
             ]);
             $task->delete();
@@ -241,7 +255,6 @@ class TaskPushNotificationTest extends TestCase
         $guest = User::factory()->guest()->create();
         $task = Task::factory()->create();
         TaskOccurrence::factory()->for($task)->create([
-            'assignee_id' => null,
             'due_date' => now()->subDay()->toDateString(),
         ]);
 

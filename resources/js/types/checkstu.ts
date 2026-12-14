@@ -25,7 +25,7 @@ export interface Occurrence {
     status: OccurrenceStatus;
     is_blocked: boolean;
     blocking_titles: string[];
-    assignee: { id: number; name: string; color: string | null } | null;
+    assignees: { id: number; name: string; color: string | null }[]; // empty = "Für alle"
     completed_by: { id: number; name: string } | null;
     completed_at: string | null;
     categories: CategoryTag[];

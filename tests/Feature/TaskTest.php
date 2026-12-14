@@ -38,8 +38,8 @@ class TaskTest extends TestCase
     {
         $member = User::factory()->create();
         $occurrence = TaskOccurrence::factory()
-            ->for(Task::factory())
-            ->create(['assignee_id' => $member->id]);
+            ->for(Task::factory()->assignedTo($member))
+            ->create();
 
         $this->actingAs($member)
             ->post(route('occurrences.complete', $occurrence))
@@ -59,8 +59,8 @@ class TaskTest extends TestCase
         $admin = User::factory()->admin()->create();
         $kid = User::factory()->create();
         $occurrence = TaskOccurrence::factory()
-            ->for(Task::factory())
-            ->create(['assignee_id' => $kid->id]);
+            ->for(Task::factory()->assignedTo($kid))
+            ->create();
 
         $this->actingAs($admin)
             ->post(route('occurrences.complete', $occurrence), [
@@ -81,8 +81,8 @@ class TaskTest extends TestCase
         $member = User::factory()->create();
         $other = User::factory()->create();
         $occurrence = TaskOccurrence::factory()
-            ->for(Task::factory())
-            ->create(['assignee_id' => $member->id]);
+            ->for(Task::factory()->assignedTo($member))
+            ->create();
 
         $this->actingAs($member)
             ->post(route('occurrences.complete', $occurrence), [
@@ -99,7 +99,6 @@ class TaskTest extends TestCase
         $task = Task::factory()->relative(3)->create();
         $occurrence = TaskOccurrence::factory()->for($task)->create([
             'due_date' => now()->toDateString(),
-            'assignee_id' => $user->id,
         ]);
 
         $this->actingAs($user)
@@ -119,7 +118,6 @@ class TaskTest extends TestCase
         $task = Task::factory()->relative(3)->create();
         $occurrence = TaskOccurrence::factory()->for($task)->create([
             'due_date' => now()->toDateString(),
-            'assignee_id' => $user->id,
         ]);
         TaskOccurrence::factory()->for($task)->create([
             'due_date' => now()->addDays(3)->toDateString(),
@@ -233,22 +231,44 @@ class TaskTest extends TestCase
             ->assertRedirect(route('home'));
     }
 
-    public function test_a_parent_can_hand_a_task_to_someone_from_the_list(): void
+    public function test_a_parent_can_hand_a_task_to_several_people_from_the_list(): void
     {
         $admin = User::factory()->admin()->create();
         $leo = User::factory()->create();
-        $task = Task::factory()->create(['default_assignee_id' => null]);
-        $occurrence = TaskOccurrence::factory()->for($task)->create(['assignee_id' => null]);
+        $leni = User::factory()->create();
+        $task = Task::factory()->create();
 
         $this->actingAs($admin)
-            ->patch(route('tasks.assign', $task), ['default_assignee_id' => $leo->id])
+            ->patch(route('tasks.assign', $task), ['assignee_ids' => [$leo->id, $leni->id]])
             ->assertRedirect();
 
-        $this->assertSame($leo->id, $task->fresh()->default_assignee_id);
-        $this->assertSame($leo->id, $occurrence->fresh()->assignee_id);
+        $this->assertEqualsCanonicalizing([$leo->id, $leni->id], $task->assignees()->pluck('users.id')->all());
 
-        $this->actingAs($admin)->patch(route('tasks.assign', $task), ['default_assignee_id' => null]);
-        $this->assertNull($occurrence->fresh()->assignee_id);
+        $this->actingAs($admin)->patch(route('tasks.assign', $task), ['assignee_ids' => []]);
+        $this->assertSame(0, $task->assignees()->count());
+    }
+
+    public function test_a_shared_task_shows_up_for_each_assignee_and_is_done_once_one_ticks_it_off(): void
+    {
+        $leo = User::factory()->create();
+        $leni = User::factory()->create();
+        $other = User::factory()->create();
+        $occurrence = TaskOccurrence::factory()
+            ->for(Task::factory()->assignedTo($leo, $leni))
+            ->create(['due_date' => now()->toDateString()]);
+
+        foreach ([$leo, $leni] as $user) {
+            $this->actingAs($user)->get(route('tasks.index', ['scope' => 'mine']))
+                ->assertInertia(fn (Assert $page) => $page->has('occurrences', 1)->has('occurrences.0.assignees', 2));
+        }
+        $this->actingAs($other)->get(route('tasks.index', ['scope' => 'mine']))
+            ->assertInertia(fn (Assert $page) => $page->has('occurrences', 0));
+
+        $this->actingAs($leni)->post(route('occurrences.complete', $occurrence))->assertRedirect();
+
+        $this->assertSame($leni->id, $occurrence->refresh()->completed_by);
+        $this->actingAs($leo)->get(route('tasks.index', ['scope' => 'mine']))
+            ->assertInertia(fn (Assert $page) => $page->has('occurrences', 0));
     }
 
     public function test_a_child_cannot_hand_out_tasks(): void
@@ -257,7 +277,7 @@ class TaskTest extends TestCase
         $task = Task::factory()->create();
 
         $this->actingAs($member)
-            ->patch(route('tasks.assign', $task), ['default_assignee_id' => $member->id])
+            ->patch(route('tasks.assign', $task), ['assignee_ids' => [$member->id]])
             ->assertForbidden();
     }
 
@@ -265,13 +285,13 @@ class TaskTest extends TestCase
     {
         $owner = User::factory()->create();
         $other = User::factory()->create();
-        $task = Task::factory()->create(['is_private' => true, 'default_assignee_id' => $owner->id]);
+        $task = Task::factory()->assignedTo($owner)->create(['is_private' => true]);
 
         $this->actingAs($owner)
-            ->patch(route('tasks.assign', $task), ['default_assignee_id' => $other->id])
+            ->patch(route('tasks.assign', $task), ['assignee_ids' => [$other->id]])
             ->assertForbidden();
 
-        $this->assertSame($owner->id, $task->fresh()->default_assignee_id);
+        $this->assertSame([$owner->id], $task->assignees()->pluck('users.id')->all());
     }
 
     public function test_admin_can_restore_a_deleted_task(): void
@@ -315,7 +335,6 @@ class TaskTest extends TestCase
         $user = User::factory()->create();
         $task = Task::factory()->create();
         $occurrence = TaskOccurrence::factory()->for($task)->create([
-            'assignee_id' => $user->id,
             'due_date' => now()->toDateString(),
         ]);
 
@@ -332,7 +351,6 @@ class TaskTest extends TestCase
         $user = User::factory()->create();
         $task = Task::factory()->create();
         $occurrence = TaskOccurrence::factory()->for($task)->create([
-            'assignee_id' => $user->id,
             'due_date' => now()->toDateString(),
         ]);
 
@@ -347,7 +365,6 @@ class TaskTest extends TestCase
         $user = User::factory()->create();
         $task = Task::factory()->create();
         $occurrence = TaskOccurrence::factory()->for($task)->create([
-            'assignee_id' => $user->id,
             'due_date' => now()->toDateString(),
         ]);
 
@@ -364,9 +381,9 @@ class TaskTest extends TestCase
         $user = User::factory()->create();
         $other = User::factory()->create();
 
-        TaskOccurrence::factory()->for(Task::factory())->create(['assignee_id' => $user->id]);
-        TaskOccurrence::factory()->for(Task::factory())->create(['assignee_id' => null]);   // up for grabs
-        TaskOccurrence::factory()->for(Task::factory())->create(['assignee_id' => $other->id]);
+        TaskOccurrence::factory()->for(Task::factory()->assignedTo($user))->create();
+        TaskOccurrence::factory()->for(Task::factory())->create();   // up for grabs
+        TaskOccurrence::factory()->for(Task::factory()->assignedTo($other))->create();
 
         // "Meine" shows mine + unassigned, but not someone else's.
         $this->actingAs($user)
@@ -378,10 +395,10 @@ class TaskTest extends TestCase
     {
         $user = User::factory()->create();
         $assignee = User::factory()->create(['color' => '#ec4899']);
-        TaskOccurrence::factory()->for(Task::factory())->create(['assignee_id' => $assignee->id, 'due_date' => now()->toDateString()]);
+        TaskOccurrence::factory()->for(Task::factory()->assignedTo($assignee))->create(['due_date' => now()->toDateString()]);
 
         $this->actingAs($user)->get(route('home', ['scope' => 'all']))
-            ->assertInertia(fn (Assert $page) => $page->where('occurrences.0.assignee.color', '#ec4899'));
+            ->assertInertia(fn (Assert $page) => $page->where('occurrences.0.assignees.0.color', '#ec4899'));
     }
 
     public function test_only_the_earliest_open_occurrence_of_a_recurring_task_is_listed(): void

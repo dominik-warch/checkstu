@@ -74,7 +74,6 @@ class MaterializeOccurrencesAction
 
             $task->occurrences()->create([
                 'due_date' => $date->toDateString(),
-                'assignee_id' => $task->default_assignee_id,
             ]);
             $created++;
         }
@@ -107,7 +106,6 @@ class MaterializeOccurrencesAction
             if (! $exists) {
                 $task->occurrences()->create([
                     'due_date' => $date->toDateString(),
-                    'assignee_id' => $task->default_assignee_id,
                 ]);
                 $created++;
             }

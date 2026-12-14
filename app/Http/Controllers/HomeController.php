@@ -27,7 +27,7 @@ class HomeController extends Controller
             ->current()
             ->whereDate('due_date', '<=', Carbon::today())
             ->when($scope === 'mine', fn ($q) => $q->mine($request->user()))
-            ->with(['task.categories', 'task.dependencies', 'assignee'])
+            ->with(['task.categories', 'task.dependencies', 'task.assignees'])
             ->orderByRaw('due_date IS NULL, due_date asc')
             ->get()
             ->map(fn (TaskOccurrence $o) => OccurrencePresenter::toArray($o, $request->user(), $blocked))
@@ -43,7 +43,7 @@ class HomeController extends Controller
             'open' => TaskOccurrence::query()
                 ->visibleTo($user)
                 ->current()
-                ->where('assignee_id', $user->id)
+                ->whereHas('task.assignees', fn ($q) => $q->whereKey($user->id))
                 ->whereDate('due_date', '<=', Carbon::today())
                 ->count(),
         ];

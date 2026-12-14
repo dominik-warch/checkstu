@@ -11,11 +11,13 @@ export function useCompleteOccurrence(occurrence: Occurrence | null, assigneeCol
     const me = usePage<SharedData>().props.auth.user;
     const [processing, setProcessing] = useState(false);
 
-    // `by` is the member an admin picked in "Wer hat es erledigt?"; without it the server credits the assignee, else you.
+    // `by` is the member an admin picked in "Wer hat es erledigt?"; without it the server credits you if you're an
+    // assignee, else the sole assignee, else you.
     // `onFailed` runs when the request didn't go through (offline, server error), e.g. to bring a swiped card back.
     const complete = (by?: { id: number; name: string }, onFailed?: () => void) => {
         if (!occurrence) return;
-        const credited = by ?? occurrence.assignee;
+        const { assignees } = occurrence;
+        const credited = by ?? (assignees.length === 1 && assignees[0].id !== me.id ? assignees[0] : null);
         let succeeded = false;
         setProcessing(true);
         router.post(route('occurrences.complete', occurrence.id), by ? { completed_by_user_id: by.id } : {}, {

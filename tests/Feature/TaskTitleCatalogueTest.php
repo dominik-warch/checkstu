@@ -46,7 +46,7 @@ class TaskTitleCatalogueTest extends TestCase
         $user = User::factory()->create();
 
         $this->actingAs($user)
-            ->post(route('tasks.store'), ['title' => 'Geschenk für Mama', 'is_private' => true, 'default_assignee_id' => $user->id])
+            ->post(route('tasks.store'), ['title' => 'Geschenk für Mama', 'is_private' => true, 'assignee_ids' => [$user->id]])
             ->assertRedirect();
 
         $this->assertDatabaseHas('tasks', ['title' => 'Geschenk für Mama', 'is_private' => true]);
@@ -63,7 +63,7 @@ class TaskTitleCatalogueTest extends TestCase
         $this->actingAs($user)->patch(route('tasks.update', $task), [
             'title' => 'Geschenk für Mama',
             'is_private' => true,
-            'default_assignee_id' => $user->id,
+            'assignee_ids' => [$user->id],
         ])->assertRedirect();
 
         $this->assertSame(0, TaskTemplate::count());
@@ -79,7 +79,7 @@ class TaskTitleCatalogueTest extends TestCase
         $this->actingAs($user)->patch(route('tasks.update', $task), [
             'title' => 'Müll',
             'is_private' => true,
-            'default_assignee_id' => $user->id,
+            'assignee_ids' => [$user->id],
         ]);
 
         $this->assertSame(1, TaskTemplate::where('name', 'Müll')->count());
@@ -88,8 +88,8 @@ class TaskTitleCatalogueTest extends TestCase
     public function test_cleanup_migration_removes_titles_only_private_tasks_used(): void
     {
         $user = User::factory()->create();
-        Task::factory()->create(['title' => 'Geschenk für Mama', 'is_private' => true, 'default_assignee_id' => $user->id]);
-        Task::factory()->create(['title' => 'Müll', 'is_private' => true, 'default_assignee_id' => $user->id]);
+        Task::factory()->assignedTo($user)->create(['title' => 'Geschenk für Mama', 'is_private' => true]);
+        Task::factory()->assignedTo($user)->create(['title' => 'Müll', 'is_private' => true]);
         Task::factory()->create(['title' => 'Müll']); // also used by a shared task: stays
         TaskTemplate::factory()->create(['name' => 'geschenk für mama', 'created_by' => $user->id]);
         TaskTemplate::factory()->create(['name' => 'Müll', 'created_by' => $user->id]);

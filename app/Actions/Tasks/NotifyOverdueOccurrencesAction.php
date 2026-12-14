@@ -14,9 +14,9 @@ use Illuminate\Support\Facades\Notification;
 class NotifyOverdueOccurrencesAction
 {
     /**
-     * Push-notify about every currently-overdue occurrence: the assignee gets
+     * Push-notify about every currently-overdue occurrence: each assignee gets
      * a batched push listing their own overdue tasks (this safely includes
-     * private ones handed to them — it only ever goes to that one person, and
+     * private ones handed to them — it only ever goes to the assignees, and
      * the notification body never reveals a private task's title); occurrences
      * left unassigned push every non-guest member (same "up for grabs" rule as
      * task-assignment pushes) — but a private task can never be unassigned AND
@@ -31,22 +31,21 @@ class NotifyOverdueOccurrencesAction
             ->whereDate('due_date', '<', Carbon::today())
             // Soft-deleting a task keeps its occurrences (the FK cascade only fires on hard delete).
             ->whereHas('task')
-            ->with('task')
+            ->with('task.assignees')
             ->get();
 
         if ($overdue->isEmpty()) {
             return;
         }
 
-        $assigned = $overdue->whereNotNull('assignee_id')->groupBy('assignee_id');
-        foreach ($assigned as $assigneeId => $occurrences) {
-            $user = User::find($assigneeId);
-            if ($user !== null) {
-                Notification::send($user, new TaskOverdueNotification($occurrences));
-            }
+        [$assigned, $unassigned] = $overdue->partition(fn (TaskOccurrence $o) => $o->task->assignees->isNotEmpty());
+
+        foreach ($assigned->flatMap(fn (TaskOccurrence $o) => $o->task->assignees)->unique('id') as $user) {
+            $mine = $assigned->filter(fn (TaskOccurrence $o) => $o->task->assignees->contains($user))->values();
+            Notification::send($user, new TaskOverdueNotification($mine));
         }
 
-        $unassigned = $overdue->whereNull('assignee_id')->reject(fn (TaskOccurrence $o) => $o->task->is_private);
+        $unassigned = $unassigned->reject(fn (TaskOccurrence $o) => $o->task->is_private);
         if ($unassigned->isNotEmpty()) {
             $recipients = User::query()->where('role', '!=', Role::Guest)->get();
             Notification::send($recipients, new TaskOverdueNotification($unassigned));

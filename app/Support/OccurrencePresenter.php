@@ -35,11 +35,11 @@ class OccurrencePresenter
             'blocking_titles' => $occurrence->task->relationLoaded('dependencies')
                 ? $task->dependencies->pluck('title')->all()
                 : [],
-            'assignee' => $occurrence->assignee ? [
-                'id' => $occurrence->assignee->id,
-                'name' => $occurrence->assignee->name,
-                'color' => $occurrence->assignee->color,
-            ] : null,
+            'assignees' => $task->assignees->map(fn (User $u) => [
+                'id' => $u->id,
+                'name' => $u->name,
+                'color' => $u->color,
+            ])->all(),
             'completed_by' => $occurrence->completedBy ? [
                 'id' => $occurrence->completedBy->id,
                 'name' => $occurrence->completedBy->name,

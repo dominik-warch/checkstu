@@ -15,20 +15,21 @@ class NotifyTaskAssignmentAction
     /**
      * Push-notify whoever should hear about a new/reassigned task. An
      * unassigned private task never notifies anyone — it's a plain
-     * self-reminder the creator already knows about. Otherwise an explicit
-     * assignee gets a direct push (this also covers a private task handed to
-     * someone else — only they hear about it, never a broadcast); an
+     * self-reminder the creator already knows about. Otherwise the given
+     * assignees get a direct push (this also covers a private task handed to
+     * others — only they hear about it, never a broadcast); an
      * unassigned non-private task pushes every non-guest member (mirrors the
      * "unassigned = up for grabs" convention).
      */
-    public function handle(Task $task, ?int $assigneeId): void
+    /** @param  array<int, int>  $assigneeIds */
+    public function handle(Task $task, array $assigneeIds): void
     {
-        if ($task->is_private && $assigneeId === null) {
+        if ($task->is_private && $assigneeIds === []) {
             return;
         }
 
-        $recipients = $assigneeId !== null
-            ? User::query()->whereKey($assigneeId)->get()
+        $recipients = $assigneeIds !== []
+            ? User::query()->whereKey($assigneeIds)->get()
             : User::query()->where('role', '!=', Role::Guest)->get();
 
         if ($recipients->isEmpty()) {

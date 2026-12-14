@@ -20,8 +20,8 @@ class TaskOccurrencesTable
                 TextColumn::make('due_date')
                     ->date()
                     ->sortable(),
-                TextColumn::make('assignee.name')
-                    ->searchable(),
+                TextColumn::make('task.assignees.name')
+                    ->badge(),
                 TextColumn::make('completed_at')
                     ->dateTime()
                     ->sortable(),

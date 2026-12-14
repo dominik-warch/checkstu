@@ -7,7 +7,7 @@ import Pawn from '@/components/pawn';
 import SectionHead from '@/components/section-head';
 import LeftBehind, { isLeftBehind } from '@/components/tasks/left-behind';
 import ScopeFilter from '@/components/tasks/scope-filter';
-import TaskCard, { formatDue } from '@/components/tasks/task-card';
+import TaskCard, { cardColor, formatDue } from '@/components/tasks/task-card';
 import { isoDay } from '@/components/tasks/task-form-body';
 import TaskFormDialog from '@/components/tasks/task-form-dialog';
 import { useCompleteOccurrence } from '@/hooks/use-complete-occurrence';
@@ -33,7 +33,8 @@ export default function Today({ occurrences, progress, filters, members, templat
     // Up next: your own most pressing task, else the first one up for grabs. Pressing means priority first
     // (Dringend before Hoch before the rest), then the server's due-date order (sort is stable).
     const actionable = occurrences.filter((o) => !o.is_blocked).sort((a, b) => b.priority - a.priority);
-    const upNext = actionable.find((o) => o.assignee?.id === user.id) ?? actionable.find((o) => o.assignee === null) ?? null;
+    const isMine = (o: Occurrence) => o.assignees.some((a) => a.id === user.id);
+    const upNext = actionable.find(isMine) ?? actionable.find((o) => o.assignees.length === 0) ?? null;
 
     const rest = occurrences.filter((o) => o !== upNext);
     const blocked = rest.filter((o) => o.is_blocked);
@@ -66,7 +67,7 @@ export default function Today({ occurrences, progress, filters, members, templat
                         <UpNextPlate
                             occurrence={upNext}
                             playerColor={(user.color as string | null) ?? null}
-                            remaining={Math.max(0, progress.open - (upNext.assignee ? 1 : 0))}
+                            remaining={Math.max(0, progress.open - (isMine(upNext) ? 1 : 0))}
                         />
                     ) : (
                         <AllClear />
@@ -121,7 +122,7 @@ export default function Today({ occurrences, progress, filters, members, templat
 
 /** The one reversed plate on the screen: the task to do next, with a big round target to finish it. */
 function UpNextPlate({ occurrence, playerColor, remaining }: { occurrence: Occurrence; playerColor: string | null; remaining: number }) {
-    const { processing, complete } = useCompleteOccurrence(occurrence, occurrence.assignee?.color ?? playerColor);
+    const { processing, complete } = useCompleteOccurrence(occurrence, cardColor(occurrence) ?? playerColor);
     const overdue = occurrence.status === 'overdue';
     // formatDue says "Gestern"/"7. Nov." on its own; inside this sentence it reads "seit gestern" / "am 7. Nov.".
     const due = formatDue(occurrence.due_date);
@@ -149,7 +150,7 @@ function UpNextPlate({ occurrence, playerColor, remaining }: { occurrence: Occur
                             {priority}
                         </span>
                     )}
-                    {!occurrence.assignee && '\u00a0· Für alle'}
+                    {occurrence.assignees.length === 0 && '\u00a0· Für alle'}
                     {'\u00a0· '}
                     {/* Counts only tasks assigned to you (like the home fields), not the "Für alle" ones in the list below. */}
                     {remaining === 0 ? 'danach hast du frei.' : `danach noch ${remaining} von deinen.`}

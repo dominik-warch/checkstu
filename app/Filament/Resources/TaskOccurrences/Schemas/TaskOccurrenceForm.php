@@ -19,9 +19,6 @@ class TaskOccurrenceForm
                     ->searchable()
                     ->required(),
                 DatePicker::make('due_date'),
-                Select::make('assignee_id')
-                    ->relationship('assignee', 'name')
-                    ->searchable(),
                 DateTimePicker::make('completed_at'),
                 Select::make('completed_by')
                     ->relationship('completedBy', 'name')

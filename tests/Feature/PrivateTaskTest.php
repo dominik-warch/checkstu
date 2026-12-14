@@ -15,13 +15,11 @@ class PrivateTaskTest extends TestCase
 
     private function privateTaskFor(User $creator, int $assigneeId): TaskOccurrence
     {
-        $task = Task::factory()->private()->create([
+        $task = Task::factory()->private()->assignedTo(User::findOrFail($assigneeId))->create([
             'created_by' => $creator->id,
-            'default_assignee_id' => $assigneeId,
         ]);
 
         return TaskOccurrence::factory()->for($task)->create([
-            'assignee_id' => $assigneeId,
             'due_date' => now()->toDateString(),
         ]);
     }
@@ -144,7 +142,7 @@ class PrivateTaskTest extends TestCase
             'title' => 'Geheimnis',
             'is_private' => true,
             'due_date' => now()->toDateString(),
-        ])->assertSessionHasErrors('default_assignee_id');
+        ])->assertSessionHasErrors('assignee_ids');
 
         $this->assertDatabaseMissing('tasks', ['title' => 'Geheimnis']);
     }

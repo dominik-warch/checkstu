@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Models;
 
+use Database\Factories\TaskOccurrenceFactory;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Casts\Attribute;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
@@ -13,13 +14,12 @@ use Illuminate\Support\Carbon;
 
 class TaskOccurrence extends Model
 {
-    /** @use HasFactory<\Database\Factories\TaskOccurrenceFactory> */
+    /** @use HasFactory<TaskOccurrenceFactory> */
     use HasFactory;
 
     protected $fillable = [
         'task_id',
         'due_date',
-        'assignee_id',
         'completed_at',
         'completed_by',
         'is_skipped',
@@ -39,11 +39,6 @@ class TaskOccurrence extends Model
         return $this->belongsTo(Task::class);
     }
 
-    public function assignee(): BelongsTo
-    {
-        return $this->belongsTo(User::class, 'assignee_id');
-    }
-
     public function completedBy(): BelongsTo
     {
         return $this->belongsTo(User::class, 'completed_by');
@@ -55,19 +50,21 @@ class TaskOccurrence extends Model
     }
 
     /**
-     * Restrict to what a user is allowed to see. Guests only see occurrences
-     * assigned to them; a private task always has an assignee and is visible
-     * only to that assignee (not even its own creator); everyone else sees
-     * the shared pool.
+     * Restrict to what a user is allowed to see. Guests only see tasks
+     * assigned to them; a private task always has assignees and is visible
+     * only to them (not even its own creator); everyone else sees the shared
+     * pool.
      */
     public function scopeVisibleTo(Builder $query, User $user): void
     {
+        $assigned = fn (Builder $a) => $a->whereKey($user->id);
+
         if ($user->isGuest()) {
-            $query->where('assignee_id', $user->id);
+            $query->whereHas('task.assignees', $assigned);
         }
 
-        $query->whereHas('task', function (Builder $q) use ($user) {
-            $q->where('is_private', false)->orWhere('default_assignee_id', $user->id);
+        $query->whereHas('task', function (Builder $q) use ($assigned) {
+            $q->where('is_private', false)->orWhereHas('assignees', $assigned);
         });
     }
 
@@ -103,10 +100,10 @@ class TaskOccurrence extends Model
      */
     public function scopeMine(Builder $query, User $user): void
     {
-        $query->where(function (Builder $q) use ($user) {
-            $q->where('assignee_id', $user->id);
+        $query->whereHas('task', function (Builder $q) use ($user) {
+            $q->whereHas('assignees', fn (Builder $a) => $a->whereKey($user->id));
             if (! $user->isGuest()) {
-                $q->orWhereNull('assignee_id');
+                $q->orWhereDoesntHave('assignees');
             }
         });
     }

@@ -28,7 +28,7 @@ class CreateTaskAction
      *     description?: string|null,
      *     priority?: int,
      *     is_private?: bool,
-     *     default_assignee_id?: int|null,
+     *     assignee_ids?: array<int>|null,
      *     due_date?: string|null,
      *     category_ids?: array<int>,
      *     recurrence_type?: string,
@@ -51,7 +51,6 @@ class CreateTaskAction
                 'description' => $data['description'] ?? null,
                 'priority' => $data['priority'] ?? 1,
                 'is_private' => $data['is_private'] ?? false,
-                'default_assignee_id' => $data['default_assignee_id'] ?? null,
                 'recurrence_type' => $recurrenceType,
                 'rrule' => $data['rrule'] ?? null,
                 'anchor_date' => $data['anchor_date'] ?? null,
@@ -60,6 +59,8 @@ class CreateTaskAction
                 'created_by' => $creator->id,
             ]);
 
+            $task->assignees()->sync($data['assignee_ids'] ?? []);
+
             if (! empty($data['category_ids'])) {
                 $task->categories()->sync($data['category_ids']);
             }
@@ -67,7 +68,6 @@ class CreateTaskAction
             match ($recurrenceType) {
                 RecurrenceType::OneOff, RecurrenceType::Relative => $task->occurrences()->create([
                     'due_date' => $data['due_date'] ?? now()->toDateString(),
-                    'assignee_id' => $data['default_assignee_id'] ?? null,
                 ]),
                 RecurrenceType::ExplicitDates => $this->seedExplicitDates($task, $data['explicit_dates'] ?? []),
                 RecurrenceType::Rrule => null, // materialized below for every recurring type
@@ -82,7 +82,7 @@ class CreateTaskAction
                 $this->recordTitleUsage->handle($data['title'], $creator);
             }
 
-            $this->notifyAssignment->handle($task, $data['default_assignee_id'] ?? null);
+            $this->notifyAssignment->handle($task, $data['assignee_ids'] ?? []);
 
             return $task;
         });

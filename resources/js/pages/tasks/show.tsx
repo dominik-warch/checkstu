@@ -1,7 +1,16 @@
 import { Head, Link, usePage } from '@inertiajs/react';
 import { ArrowLeft, Check, Circle, Lock, Pencil, Repeat, SkipForward, Trash2 } from 'lucide-react';
 
-import { asksWhoDidIt, deleteTask, formatDue, priorityClass, priorityLabel, skipOccurrence, WhoDidItMenu } from '@/components/tasks/task-card';
+import {
+    asksWhoDidIt,
+    cardColor,
+    deleteTask,
+    formatDue,
+    priorityClass,
+    priorityLabel,
+    skipOccurrence,
+    WhoDidItMenu,
+} from '@/components/tasks/task-card';
 import TaskFormDialog from '@/components/tasks/task-form-dialog';
 import { Button } from '@/components/ui/button';
 import { useCompleteOccurrence } from '@/hooks/use-complete-occurrence';
@@ -21,8 +30,8 @@ interface TaskDetail {
     is_private: boolean;
     is_recurring: boolean;
     due_date: string | null;
-    assignee_id: number | null;
-    assignee: { id: number; name: string; color?: string | null } | null;
+    assignee_ids: number[];
+    assignees: { id: number; name: string }[];
     category_ids: number[];
     categories: CategoryTag[];
     blocked_by: { id: number; title: string; done: boolean }[];
@@ -46,7 +55,7 @@ function formatLongDate(due: string | null): string {
 }
 
 export default function Show({ task, occurrence, members, can }: ShowProps) {
-    const { processing, complete } = useCompleteOccurrence(occurrence, occurrence?.assignee?.color);
+    const { processing, complete } = useCompleteOccurrence(occurrence, occurrence && cardColor(occurrence));
     const me = usePage<SharedData>().props.auth.user;
 
     // Back goes where you came from (Heute, Aufgaben or Archiv); on a fresh load, to Aufgaben.
@@ -60,7 +69,7 @@ export default function Show({ task, occurrence, members, can }: ShowProps) {
                 ? { href: from, label: t('nav.tasks'), isHistory: true }
                 : { href: route('tasks.index'), label: t('nav.tasks'), isHistory: false };
 
-    const color = occurrence?.assignee?.color ?? null;
+    const color = occurrence ? cardColor(occurrence) : null;
     const ink = color ? contrastTextColor(color) : null;
 
     return (
@@ -114,7 +123,7 @@ export default function Show({ task, occurrence, members, can }: ShowProps) {
                                 {occurrence?.status === 'overdue' && ' · überfällig'}
                             </dd>
                             <dt className={cn(!ink && 'text-muted-foreground')}>{t('task.assignee')}</dt>
-                            <dd className="font-bold">{task.assignee?.name ?? t('task.unassigned')}</dd>
+                            <dd className="font-bold">{task.assignees.map((a) => a.name).join(', ') || t('task.unassigned')}</dd>
                             {task.categories.length > 0 && (
                                 <>
                                     <dt className={cn(!ink && 'text-muted-foreground')}>Kategorie</dt>
@@ -148,7 +157,7 @@ export default function Show({ task, occurrence, members, can }: ShowProps) {
                                         </Button>
                                     }
                                     members={members}
-                                    assigneeId={occurrence.assignee?.id ?? null}
+                                    assigneeIds={occurrence.assignees.map((a) => a.id)}
                                     onPick={complete}
                                     align="start"
                                     className="w-(--radix-dropdown-menu-trigger-width)"
@@ -224,7 +233,7 @@ export default function Show({ task, occurrence, members, can }: ShowProps) {
                                         priority: task.priority,
                                         is_private: task.is_private,
                                         due_date: task.due_date,
-                                        assignee_id: task.assignee_id,
+                                        assignee_ids: task.assignee_ids,
                                     }}
                                     trigger={
                                         <Button variant="outline">

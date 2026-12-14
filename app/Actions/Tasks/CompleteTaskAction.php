@@ -16,7 +16,7 @@ class CompleteTaskAction
 {
     /**
      * Mark an occurrence complete, attributing it to $completedBy (defaults to the
-     * occurrence assignee, else the actor). When the actor differs from the
+     * actor if they are an assignee, else the sole assignee, else the actor). When the actor differs from the
      * attributed user, the log records who actually did it (admin-on-behalf).
      *
      * Relative tasks spawn their next occurrence here; calendar-anchored series
@@ -24,9 +24,9 @@ class CompleteTaskAction
      */
     public function handle(TaskOccurrence $occurrence, User $actor, ?User $completedBy = null): TaskOccurrence
     {
+        $assignees = $occurrence->task->assignees;
         $attributed = $completedBy
-            ?? $occurrence->assignee
-            ?? $actor;
+            ?? ($assignees->contains($actor) || $assignees->count() !== 1 ? $actor : $assignees->first());
 
         return DB::transaction(function () use ($occurrence, $actor, $attributed) {
             $occurrence->forceFill([
@@ -80,7 +80,6 @@ class CompleteTaskAction
 
         $task->occurrences()->create([
             'due_date' => $next->toDateString(),
-            'assignee_id' => $task->default_assignee_id,
         ]);
     }
 }
